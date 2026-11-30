@@ -1,0 +1,509 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Employee Management System</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f2f4f8;
+            margin: 0;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        h1, h2 {
+            color: #263b5e;
+        }
+
+        input {
+            box-sizing: border-box;
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+
+        button {
+            padding: 10px 16px;
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 3px;
+        }
+
+        button:hover {
+            opacity: 0.85;
+        }
+
+        .delete {
+            background: #dc2626;
+        }
+
+        .cancel {
+            background: #64748b;
+        }
+
+        .reset {
+            background: #059669;
+        }
+
+        .search-box {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .search-box input {
+            flex: 1;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        th, td {
+            padding: 10px;
+            border: 1px solid #ddd;
+            text-align: left;
+        }
+
+        th {
+            background: #263b5e;
+            color: white;
+        }
+
+        .status {
+            margin-top: 12px;
+            font-weight: bold;
+        }
+
+        @media(max-width: 700px) {
+            .container {
+                overflow-x: auto;
+            }
+
+            table {
+                min-width: 650px;
+            }
+
+            .search-box {
+                min-width: 350px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Employee Management System</h1>
+
+    <h2 id="formTitle">Add Employee</h2>
+
+    <form id="employeeForm">
+
+        <input type="text" id="firstName"
+               placeholder="First Name" required>
+
+        <input type="text" id="lastName"
+               placeholder="Last Name" required>
+
+        <input type="email" id="email"
+               placeholder="Email" required>
+
+        <input type="text" id="department"
+               placeholder="Department" required>
+
+        <input type="number" id="salary"
+               placeholder="Salary" min="0" step="0.01" required>
+
+        <button type="submit" id="submitButton">
+            Add Employee
+        </button>
+
+        <button type="button" class="cancel"
+                id="cancelButton" onclick="cancelEdit()" hidden>
+            Cancel
+        </button>
+
+    </form>
+
+    <p class="status" id="status"></p>
+
+    <h2>Employee List</h2>
+
+    <!-- Search Employee -->
+
+    <div class="search-box">
+
+        <input type="text"
+               id="searchInput"
+               placeholder="Search employee by first name..."
+               oninput="searchEmployees()">
+
+        <button type="button" class="reset"
+                onclick="resetSearch()">
+            Reset
+        </button>
+
+    </div>
+
+    <!-- Employee Table -->
+
+    <table>
+
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Department</th>
+                <th>Salary</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+
+        <tbody id="employeeTable"></tbody>
+
+    </table>
+
+</div>
+
+<script>
+
+    const API = "/api/employees";
+
+    let editingId = null;
+
+    // Load All Employees
+
+    async function loadEmployees() {
+
+        try {
+
+            const response = await fetch(API);
+
+            if (!response.ok) {
+                throw new Error("Unable to load employees");
+            }
+
+            const employees = await response.json();
+
+            displayEmployees(employees);
+
+        } catch (error) {
+
+            document.getElementById("status").textContent =
+                "Unable to load employees. Check server.";
+
+        }
+    }
+
+    // Display Employees
+
+    function displayEmployees(employees) {
+
+        const table = document.getElementById("employeeTable");
+
+        table.innerHTML = "";
+
+        if (employees.length === 0) {
+
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+
+            cell.colSpan = 6;
+            cell.textContent = "No employees found.";
+
+            row.appendChild(cell);
+            table.appendChild(row);
+
+            return;
+        }
+
+        employees.forEach(emp => {
+
+            const row = document.createElement("tr");
+
+            [
+                emp.id,
+                emp.firstName + " " + emp.lastName,
+                emp.email,
+                emp.department,
+                "₹" + emp.salary
+            ].forEach(value => {
+
+                const cell = document.createElement("td");
+
+                cell.textContent = value;
+
+                row.appendChild(cell);
+
+            });
+
+            const actionCell = document.createElement("td");
+
+            // Edit Button
+
+            const editButton = document.createElement("button");
+
+            editButton.textContent = "Edit";
+
+            editButton.addEventListener("click", () => {
+                editEmployee(emp.id);
+            });
+
+            // Delete Button
+
+            const deleteButton = document.createElement("button");
+
+            deleteButton.textContent = "Delete";
+            deleteButton.className = "delete";
+
+            deleteButton.addEventListener("click", () => {
+                deleteEmployee(emp.id);
+            });
+
+            actionCell.appendChild(editButton);
+            actionCell.appendChild(deleteButton);
+
+            row.appendChild(actionCell);
+
+            table.appendChild(row);
+
+        });
+    }
+
+    // Search Employee
+
+    async function searchEmployees() {
+
+        const name = document.getElementById("searchInput")
+            .value.trim();
+
+        if (name === "") {
+
+            loadEmployees();
+            return;
+
+        }
+
+        try {
+
+            const response = await fetch(
+                `${API}/search?name=${encodeURIComponent(name)}`
+            );
+
+            if (!response.ok) {
+                throw new Error("Search failed");
+            }
+
+            const employees = await response.json();
+
+            displayEmployees(employees);
+
+        } catch (error) {
+
+            document.getElementById("status").textContent =
+                "Search failed. Please try again.";
+
+        }
+    }
+
+    // Reset Search
+
+    function resetSearch() {
+
+        document.getElementById("searchInput").value = "";
+
+        document.getElementById("status").textContent = "";
+
+        loadEmployees();
+
+    }
+
+    // Edit Employee
+
+    async function editEmployee(id) {
+
+        try {
+
+            const response = await fetch(`${API}/${id}`);
+
+            if (!response.ok) {
+                alert("Employee not found!");
+                return;
+            }
+
+            const emp = await response.json();
+
+            document.getElementById("firstName").value = emp.firstName;
+            document.getElementById("lastName").value = emp.lastName;
+            document.getElementById("email").value = emp.email;
+            document.getElementById("department").value = emp.department;
+            document.getElementById("salary").value = emp.salary;
+
+            editingId = id;
+
+            document.getElementById("formTitle").textContent =
+                "Edit Employee";
+
+            document.getElementById("submitButton").textContent =
+                "Update Employee";
+
+            document.getElementById("cancelButton").hidden = false;
+
+            window.scrollTo({
+                top: 0,
+                behavior: "smooth"
+            });
+
+        } catch (error) {
+
+            alert("Unable to edit employee!");
+
+        }
+    }
+
+    // Add and Update Employee
+
+    document.getElementById("employeeForm")
+        .addEventListener("submit", async function(event) {
+
+            event.preventDefault();
+
+            const employee = {
+
+                firstName: document.getElementById("firstName").value,
+                lastName: document.getElementById("lastName").value,
+                email: document.getElementById("email").value,
+                department: document.getElementById("department").value,
+                salary: Number(document.getElementById("salary").value)
+
+            };
+
+            const url = editingId
+                ? `${API}/${editingId}`
+                : API;
+
+            const method = editingId ? "PUT" : "POST";
+
+            try {
+
+                const response = await fetch(url, {
+
+                    method: method,
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify(employee)
+
+                });
+
+                if (response.ok) {
+
+                    alert(editingId
+                        ? "Employee Updated Successfully!"
+                        : "Employee Added Successfully!");
+
+                    cancelEdit();
+
+                    loadEmployees();
+
+                } else {
+
+                    alert("Operation failed! Please check details.");
+
+                }
+
+            } catch (error) {
+
+                alert("Server connection failed!");
+
+            }
+
+        });
+
+    // Cancel Edit
+
+    function cancelEdit() {
+
+        document.getElementById("employeeForm").reset();
+
+        editingId = null;
+
+        document.getElementById("formTitle").textContent =
+            "Add Employee";
+
+        document.getElementById("submitButton").textContent =
+            "Add Employee";
+
+        document.getElementById("cancelButton").hidden = true;
+
+    }
+
+    // Delete Employee
+
+    async function deleteEmployee(id) {
+
+        if (!confirm("Are you sure you want to delete this employee?")) {
+            return;
+        }
+
+        try {
+
+            const response = await fetch(`${API}/${id}`, {
+
+                method: "DELETE"
+
+            });
+
+            if (response.ok) {
+
+                alert("Employee Deleted Successfully!");
+
+                loadEmployees();
+
+            } else {
+
+                alert("Delete failed!");
+
+            }
+
+        } catch (error) {
+
+            alert("Server connection failed!");
+
+        }
+
+    }
+
+    // Start Application
+
+    loadEmployees();
+
+</script>
+
+</body>
+</html>
